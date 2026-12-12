@@ -419,7 +419,13 @@ async function captureChatGPTContext() {
 
   try {
 
-    const elements = document.querySelectorAll("main p");
+    const messageNodes = document.querySelectorAll(
+      '[data-message-author-role], [data-testid^="conversation-turn"]'
+    );
+    const fallbackNodes = document.querySelectorAll(
+      "main p, main li, main pre, main h1, main h2, main h3"
+    );
+    const elements = messageNodes.length > 0 ? messageNodes : fallbackNodes;
 
     const conversation = [...elements]
       .map(element => element.innerText.trim())
