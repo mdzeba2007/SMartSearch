@@ -6,6 +6,7 @@
   "description": "Your AI study companion for PDF summaries.",
 
   "host_permissions": [
+    "https://*.onrender.com/*",
     "http://127.0.0.1:8000/*"
   ],
 

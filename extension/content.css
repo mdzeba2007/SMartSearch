@@ -10,7 +10,13 @@
   background: #2563eb;
   color: white;
   font-size: 15px;
-  cursor: pointer;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+#studysidekick-button.ss-dragging {
+  cursor: grabbing;
 }
 
 #studysidekick-chat {
@@ -41,6 +47,13 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.ss-header.ss-dragging {
+  cursor: grabbing;
 }
 
 .ss-header button {
@@ -235,4 +248,55 @@
 
 #ss-response-mode:focus {
   border-color: #3b82f6;
+}
+
+.ss-settings-panel {
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 12px;
+  color: #1e293b;
+}
+
+.ss-settings-panel.ss-open {
+  display: flex;
+}
+
+.ss-settings-panel label {
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.ss-settings-panel input {
+  padding: 7px 9px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 12px;
+  background: white;
+  color: #1e293b;
+}
+
+.ss-settings-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+#ss-save-settings {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 6px;
+  background: #2563eb;
+  color: white;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#ss-settings-status {
+  font-size: 11px;
+  color: #16a34a;
 }

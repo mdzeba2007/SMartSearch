@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: studysidekick-backend
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    disk:
+      name: studysidekick-db
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: APP_ACCESS_KEY
+        generateValue: true
+      - key: CHROMA_DB_PATH
+        value: /var/data/study_database
+      - key: RATE_LIMIT_ASK_PER_MINUTE
+        value: "10"
+      - key: RATE_LIMIT_ASK_PER_DAY
+        value: "100"
+      - key: GLOBAL_DAILY_ASK_LIMIT
+        value: "500"
+      - key: RATE_LIMIT_INGEST_PER_MINUTE
+        value: "6"
+      - key: RATE_LIMIT_INGEST_PER_DAY
+        value: "50"
+      - key: MAX_CONTEXT_CHARS
+        value: "35000"
+      - key: MAX_QUESTION_CHARS
+        value: "2000"
+      - key: GROQ_MAX_TOKENS
+        value: "1200"

@@ -4,16 +4,17 @@ import sys
 from typing import Literal
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from groq import Groq
 
+# Load environment variables before initializing local modules
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+
+from security import enforce_ask_limits, enforce_ingest_limits, get_int_env, verify_access_key
 from semantic_search import store_documents, search_documents
 
-
-# Load environment variables
-load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
 api_key = os.getenv("GROQ_API_KEY")
 
@@ -28,15 +29,27 @@ app = FastAPI(title="StudySidekick AI")
 
 
 # Configure CORS
+extra_origins = [
+    origin.strip()
+    for origin in os.getenv("ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "https://chatgpt.com",
-        "https://chat.openai.com"
+        "https://chat.openai.com",
+        *extra_origins,
     ],
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.get("/health")
+def health_check():
+    return {"status": "ok"}
 
 
 # Conversation history model
@@ -68,25 +81,44 @@ class IngestRequest(BaseModel):
 
 
 # Ingest endpoint
-@app.post("/ingest")
+@app.post(
+    "/ingest",
+    dependencies=[Depends(verify_access_key), Depends(enforce_ingest_limits)],
+)
 def ingest_context(request: IngestRequest):
 
-    if not request.context.strip():
+    context = request.context.strip()
+    document_id = request.document_id.strip()
+
+    if not context:
         raise HTTPException(
             status_code=400,
             detail="Study context cannot be empty."
         )
 
-    if not request.document_id.strip():
+    if not document_id:
         raise HTTPException(
             status_code=400,
             detail="Document ID cannot be empty."
         )
 
+    if len(document_id) > 128:
+        raise HTTPException(
+            status_code=400,
+            detail="Document ID is too long."
+        )
+
+    max_context_chars = get_int_env("MAX_CONTEXT_CHARS", 35000)
+    if len(context) > max_context_chars:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Study context exceeds maximum of {max_context_chars} characters."
+        )
+
     try:
         chunks_stored = store_documents(
-            request.context,
-            request.document_id
+            context,
+            document_id
         )
 
         if chunks_stored == 0:
@@ -97,7 +129,7 @@ def ingest_context(request: IngestRequest):
 
         return {
             "message": "Lecture context stored successfully.",
-            "document_id": request.document_id,
+            "document_id": document_id,
             "chunks_stored": chunks_stored
         }
 
@@ -112,27 +144,57 @@ def ingest_context(request: IngestRequest):
 
 
 # Ask endpoint
-@app.post("/ask")
+@app.post(
+    "/ask",
+    dependencies=[Depends(verify_access_key), Depends(enforce_ask_limits)],
+)
 def ask_question(request: QuestionRequest):
 
-    if not request.question.strip():
+    question = request.question.strip()
+    document_id = request.document_id.strip()
+
+    if not question:
         raise HTTPException(
             status_code=400,
             detail="Question cannot be empty."
         )
 
-    if not request.document_id.strip():
+    if not document_id:
         raise HTTPException(
             status_code=400,
             detail="Document ID cannot be empty."
         )
 
+    if len(document_id) > 128:
+        raise HTTPException(
+            status_code=400,
+            detail="Document ID is too long."
+        )
+
+    max_question_chars = get_int_env("MAX_QUESTION_CHARS", 2000)
+    if len(question) > max_question_chars:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Question exceeds maximum of {max_question_chars} characters."
+        )
+
+    max_history_messages = get_int_env("MAX_HISTORY_MESSAGES", 30)
+    max_history_chars = get_int_env("MAX_HISTORY_MESSAGE_CHARS", 4000)
+    trimmed_history = [
+        {
+            "role": message.role,
+            "content": message.content[:max_history_chars],
+        }
+        for message in request.conversation_history[-max_history_messages:]
+        if message.content.strip()
+    ]
+
     try:
 
         # Retrieve relevant chunks from the selected lecture
         retrieved_chunks = search_documents(
-            request.question,
-            request.document_id,
+            question,
+            document_id,
             n_results=5
         )
 
@@ -227,19 +289,14 @@ SELECTED RESPONSE MODE: {request.response_mode}
         # Generate answer using Groq
         response = client.chat.completions.create(
             model="openai/gpt-oss-120b",
+            max_tokens=get_int_env("GROQ_MAX_TOKENS", 1200),
             messages=[
                 {
                     "role": "system",
                     "content": system_prompt
                 },
 
-                *[
-                    {
-                        "role": message.role,
-                        "content": message.content
-                    }
-                    for message in request.conversation_history
-                ],
+                *trimmed_history,
 
                 {
                     "role": "user",
@@ -247,7 +304,7 @@ SELECTED RESPONSE MODE: {request.response_mode}
                         "Relevant study context:\n"
                         + relevant_context
                         + "\n\nQuestion:\n"
-                        + request.question
+                        + question
                     )
                 }
             ]

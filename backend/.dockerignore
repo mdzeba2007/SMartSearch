@@ -1,0 +1,10 @@
+.env
+.env.*
+venv/
+.venv/
+__pycache__/
+*.pyc
+study_database/
+*.log
+test_*.py
+reset_test_database.py

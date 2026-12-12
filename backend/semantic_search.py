@@ -7,7 +7,11 @@ from sentence_transformers import SentenceTransformer
 model = SentenceTransformer("all-MiniLM-L6-v2")
 
 # Create a persistent ChromaDB database
-db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "study_database")
+default_db_path = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "study_database"
+)
+db_path = os.getenv("CHROMA_DB_PATH", "").strip() or default_db_path
+os.makedirs(db_path, exist_ok=True)
 client = chromadb.PersistentClient(path=db_path)
 
 # Create or connect to the lecture collection
