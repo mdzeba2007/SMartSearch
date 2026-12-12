@@ -1,0 +1,28 @@
+
+{
+  "manifest_version": 3,
+  "name": "StudySidekick AI",
+  "version": "1.0.0",
+  "description": "Your AI study companion for PDF summaries.",
+
+  "host_permissions": [
+    "http://127.0.0.1:8000/*"
+  ],
+
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*"
+      ],
+      "js": [
+        "marked.min.js",
+         "purify.min.js",
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ]
+    }
+  ]
+}
