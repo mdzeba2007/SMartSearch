@@ -2,6 +2,10 @@
 // Replace with your deployed Render URL (e.g. "https://studysidekick-backend.onrender.com")
 const DEFAULT_BACKEND_URL = "http://127.0.0.1:8000";
 
+// Clean up any stale instance if the script is re-injected
+document.getElementById("studysidekick-button")?.remove();
+document.getElementById("studysidekick-chat")?.remove();
+
 const button = document.createElement("button");
 
 button.id = "studysidekick-button";
@@ -16,14 +20,14 @@ chatBox.innerHTML = `
     <span>StudySidekick AI</span>
 
     <div class="ss-header-actions">
-      <button id="ss-settings-toggle" title="Backend &amp; Invite Key">⚙</button>
-      <button id="ss-clear" title="Clear chat">↻</button>
-      <button id="ss-expand" title="Expand chat">⛶</button>
-      <button id="ss-close" title="Close">×</button>
+      <button id="ss-settings-toggle" type="button" title="Backend &amp; Invite Key" aria-expanded="false">⚙</button>
+      <button id="ss-clear" type="button" title="Clear chat">↻</button>
+      <button id="ss-expand" type="button" title="Expand chat">⛶</button>
+      <button id="ss-close" type="button" title="Close">×</button>
     </div>
   </div>
 
-  <div class="ss-settings-panel" id="ss-settings-panel">
+  <div class="ss-settings-panel" id="ss-settings-panel" hidden>
     <label for="ss-backend-url">Backend URL</label>
     <input id="ss-backend-url" type="url" placeholder="https://your-app.onrender.com" />
 
@@ -71,22 +75,22 @@ document.body.appendChild(chatBox);
 // Get UI elements
 
 const chatHeader = chatBox.querySelector(".ss-header");
-const settingsToggleButton = document.getElementById("ss-settings-toggle");
-const settingsPanel = document.getElementById("ss-settings-panel");
-const backendUrlInput = document.getElementById("ss-backend-url");
-const apiKeyInput = document.getElementById("ss-api-key");
-const saveSettingsButton = document.getElementById("ss-save-settings");
-const settingsStatus = document.getElementById("ss-settings-status");
-const closeButton = document.getElementById("ss-close");
-const clearButton = document.getElementById("ss-clear");
-const expandButton = document.getElementById("ss-expand");
-const sendButton = document.getElementById("ss-send");
-const questionInput = document.getElementById("ss-question");
-const messages = document.getElementById("ss-messages");
-const captureButton = document.getElementById("ss-capture");
+const settingsToggleButton = chatBox.querySelector("#ss-settings-toggle");
+const settingsPanel = chatBox.querySelector("#ss-settings-panel");
+const backendUrlInput = chatBox.querySelector("#ss-backend-url");
+const apiKeyInput = chatBox.querySelector("#ss-api-key");
+const saveSettingsButton = chatBox.querySelector("#ss-save-settings");
+const settingsStatus = chatBox.querySelector("#ss-settings-status");
+const closeButton = chatBox.querySelector("#ss-close");
+const clearButton = chatBox.querySelector("#ss-clear");
+const expandButton = chatBox.querySelector("#ss-expand");
+const sendButton = chatBox.querySelector("#ss-send");
+const questionInput = chatBox.querySelector("#ss-question");
+const messages = chatBox.querySelector("#ss-messages");
+const captureButton = chatBox.querySelector("#ss-capture");
 
 const responseModeSelect =
-  document.getElementById("ss-response-mode");
+  chatBox.querySelector("#ss-response-mode");
 
 
 // Application state
@@ -134,17 +138,34 @@ function getApiKey() {
   return getStoredValue(API_KEY_STORAGE_KEY, "").trim();
 }
 
+let settingsStatusTimer = null;
+
 function syncSettingsInputs() {
   backendUrlInput.value = getBackendUrl();
   apiKeyInput.value = getApiKey();
 }
 
-syncSettingsInputs();
+function setSettingsOpen(isOpen) {
+  if (settingsStatusTimer) {
+    clearTimeout(settingsStatusTimer);
+    settingsStatusTimer = null;
+  }
+  settingsPanel.classList.toggle("ss-open", isOpen);
+  settingsPanel.hidden = !isOpen;
+  settingsToggleButton.setAttribute("aria-expanded", String(isOpen));
+  if (isOpen) {
+    syncSettingsInputs();
+    settingsStatus.textContent = "";
+  }
+}
 
-settingsToggleButton.addEventListener("click", () => {
-  syncSettingsInputs();
-  settingsStatus.textContent = "";
-  settingsPanel.classList.toggle("ss-open");
+syncSettingsInputs();
+setSettingsOpen(false);
+
+settingsToggleButton.addEventListener("click", (event) => {
+  event.stopPropagation();
+  const isOpen = settingsPanel.classList.contains("ss-open");
+  setSettingsOpen(!isOpen);
 });
 
 saveSettingsButton.addEventListener("click", () => {
@@ -156,9 +177,13 @@ saveSettingsButton.addEventListener("click", () => {
   syncSettingsInputs();
 
   settingsStatus.textContent = "Saved!";
-  setTimeout(() => {
+  if (settingsStatusTimer) {
+    clearTimeout(settingsStatusTimer);
+  }
+  settingsStatusTimer = setTimeout(() => {
     settingsStatus.textContent = "";
-  }, 2000);
+    setSettingsOpen(false);
+  }, 600);
 });
 
 async function postBackend(path, payload) {
@@ -186,8 +211,7 @@ async function postBackend(path, payload) {
     }
 
     if (response.status === 401) {
-      settingsPanel.classList.add("ss-open");
-      syncSettingsInputs();
+      setSettingsOpen(true);
       detail = `${detail} Please enter your Invite Key in Settings (⚙).`;
     }
 
@@ -372,6 +396,7 @@ button.addEventListener("click", () => {
 });
 
 closeButton.addEventListener("click", () => {
+  setSettingsOpen(false);
   chatBox.classList.remove("ss-visible");
 });
 

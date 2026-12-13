@@ -250,28 +250,33 @@
   border-color: #3b82f6;
 }
 
-.ss-settings-panel {
+#studysidekick-chat .ss-settings-panel {
   display: none;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
+  gap: 4px;
+  padding: 8px 12px;
   background: #f8fafc;
   border-bottom: 1px solid #e2e8f0;
   font-size: 12px;
   color: #1e293b;
+  flex-shrink: 0;
 }
 
-.ss-settings-panel.ss-open {
+#studysidekick-chat .ss-settings-panel[hidden] {
+  display: none !important;
+}
+
+#studysidekick-chat .ss-settings-panel.ss-open:not([hidden]) {
   display: flex;
 }
 
-.ss-settings-panel label {
+#studysidekick-chat .ss-settings-panel label {
   font-weight: 600;
   margin-top: 2px;
 }
 
-.ss-settings-panel input {
-  padding: 7px 9px;
+#studysidekick-chat .ss-settings-panel input {
+  padding: 5px 8px;
   border: 1px solid #cbd5e1;
   border-radius: 6px;
   font-size: 12px;
