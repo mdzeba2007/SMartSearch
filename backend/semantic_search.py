@@ -1,29 +1,13 @@
 
-import os
-import chromadb
-from sentence_transformers import SentenceTransformer
+import re
+from collections import Counter
 
-# Load the embedding model
-model = SentenceTransformer("all-MiniLM-L6-v2")
-
-# Create a persistent ChromaDB database
-default_db_path = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "study_database"
-)
-db_path = os.getenv("CHROMA_DB_PATH", "").strip() or default_db_path
-os.makedirs(db_path, exist_ok=True)
-client = chromadb.PersistentClient(path=db_path)
-
-# Create or connect to the lecture collection
-collection = client.get_or_create_collection(
-    name="lecture_notes"
-)
+# Temporary in-memory lecture storage
+lecture_store = {}
 
 
 def split_into_chunks(text, chunk_size=200, overlap=40):
-    """
-    Split lecture text into smaller overlapping chunks.
-    """
+    """Split lecture text into overlapping chunks."""
 
     words = text.split()
     chunks = []
@@ -32,7 +16,6 @@ def split_into_chunks(text, chunk_size=200, overlap=40):
 
     while start < len(words):
         end = start + chunk_size
-
         chunk = " ".join(words[start:end])
 
         if chunk.strip():
@@ -43,84 +26,77 @@ def split_into_chunks(text, chunk_size=200, overlap=40):
     return chunks
 
 
+def tokenize(text):
+    """Convert text into lowercase searchable words."""
+
+    return re.findall(r"\b[a-zA-Z0-9]+\b", text.lower())
+
+
 def store_documents(text, document_id):
-    """
-    Split lecture content, generate embeddings,
-    and store them in ChromaDB.
-    """
+    """Store lecture chunks temporarily in memory."""
 
     chunks = split_into_chunks(text)
 
     if not chunks:
         return 0
 
-    # Remove old chunks belonging to this lecture
-    collection.delete(
-        where={"document_id": document_id}
-    )
-
-    embeddings = model.encode(
-        chunks,
-        normalize_embeddings=True
-    ).tolist()
-
-    ids = [
-        f"{document_id}_chunk_{i}"
-        for i in range(len(chunks))
-    ]
-
-    metadata = [
-        {
-            "document_id": document_id,
-            "chunk_index": i
-        }
-        for i in range(len(chunks))
-    ]
-
-    collection.upsert(
-        ids=ids,
-        documents=chunks,
-        embeddings=embeddings,
-        metadatas=metadata
-    )
+    lecture_store[document_id] = chunks
 
     return len(chunks)
 
 
 def search_documents(question, document_id, n_results=5):
-    """
-    Search for relevant lecture chunks.
-    """
+    """Retrieve relevant lecture chunks using keyword matching."""
 
-    if not question or not question.strip() or not document_id or not document_id.strip():
+    if not question or not question.strip():
+        return []
+
+    if not document_id or document_id not in lecture_store:
         return []
 
     if n_results <= 0:
         return []
 
-    existing = collection.get(
-        where={"document_id": document_id},
-        include=[]
-    )
-    document_count = len(existing["ids"])
+    chunks = lecture_store[document_id]
 
-    if document_count == 0:
+    question_words = set(tokenize(question))
+
+    if not question_words:
         return []
 
-    n_results = min(n_results, document_count)
+    stop_words = {
+        "the", "is", "are", "was", "were", "a", "an",
+        "and", "or", "of", "to", "in", "on", "for",
+        "with", "what", "why", "how", "when", "where",
+        "which", "who", "explain", "describe", "tell",
+        "me", "about", "does", "do", "can"
+    }
 
-    question_embedding = model.encode(
-        question,
-        normalize_embeddings=True
-    ).tolist()
+    question_words -= stop_words
 
-    results = collection.query(
-        query_embeddings=[question_embedding],
-        n_results=n_results,
-        where={"document_id": document_id}
-    )
-
-    if not results.get("documents") or not results["documents"][0]:
+    if not question_words:
         return []
 
-    return results["documents"][0]
+    scored_chunks = []
+
+    for index, chunk in enumerate(chunks):
+
+        chunk_words = tokenize(chunk)
+        word_counts = Counter(chunk_words)
+
+        score = sum(
+            word_counts[word]
+            for word in question_words
+        )
+
+        if score > 0:
+            scored_chunks.append((score, index, chunk))
+
+    scored_chunks.sort(
+        key=lambda item: (-item[0], item[1])
+    )
+
+    return [
+        chunk
+        for score, index, chunk in scored_chunks[:n_results]
+    ]

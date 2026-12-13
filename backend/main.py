@@ -9,19 +9,44 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from groq import Groq
 
-# Load environment variables before initializing local modules
-load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+# Load environment variables
+load_dotenv(
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        ".env"
+    )
+)
 
-from security import enforce_ask_limits, enforce_ingest_limits, get_int_env, verify_access_key
-from semantic_search import store_documents, search_documents
+from security import (
+    enforce_ask_limits,
+    enforce_ingest_limits,
+    get_int_env,
+    verify_access_key
+)
+
+from semantic_search import (
+    lecture_store,
+    store_documents,
+    search_documents
+)
 
 
+# Groq configuration
 api_key = os.getenv("GROQ_API_KEY")
 
 if not api_key:
-    raise ValueError("GROQ_API_KEY not found in .env file")
+    raise RuntimeError(
+        "GROQ_API_KEY environment variable is not configured."
+    )
 
 client = Groq(api_key=api_key)
+
+
+# Storage configuration
+MAX_STORED_DOCUMENTS = get_int_env(
+    "MAX_STORED_DOCUMENTS",
+    20
+)
 
 
 # Initialize FastAPI
@@ -47,6 +72,7 @@ app.add_middleware(
 )
 
 
+# Health check
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
@@ -83,7 +109,10 @@ class IngestRequest(BaseModel):
 # Ingest endpoint
 @app.post(
     "/ingest",
-    dependencies=[Depends(verify_access_key), Depends(enforce_ingest_limits)],
+    dependencies=[
+        Depends(verify_access_key),
+        Depends(enforce_ingest_limits)
+    ],
 )
 def ingest_context(request: IngestRequest):
 
@@ -108,11 +137,31 @@ def ingest_context(request: IngestRequest):
             detail="Document ID is too long."
         )
 
-    max_context_chars = get_int_env("MAX_CONTEXT_CHARS", 35000)
+    max_context_chars = get_int_env(
+        "MAX_CONTEXT_CHARS",
+        35000
+    )
+
     if len(context) > max_context_chars:
         raise HTTPException(
             status_code=413,
-            detail=f"Study context exceeds maximum of {max_context_chars} characters."
+            detail=(
+                f"Study context exceeds maximum of "
+                f"{max_context_chars} characters."
+            )
+        )
+
+    # Check lecture storage capacity
+    if (
+        document_id not in lecture_store
+        and len(lecture_store) >= MAX_STORED_DOCUMENTS
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail=(
+                "Server lecture storage is full. "
+                "Please try again later."
+            )
         )
 
     try:
@@ -136,17 +185,20 @@ def ingest_context(request: IngestRequest):
     except HTTPException:
         raise
 
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=500,
-            detail="Context ingestion failed: " + str(e)
+            detail="Context ingestion failed."
         )
 
 
 # Ask endpoint
 @app.post(
     "/ask",
-    dependencies=[Depends(verify_access_key), Depends(enforce_ask_limits)],
+    dependencies=[
+        Depends(verify_access_key),
+        Depends(enforce_ask_limits)
+    ],
 )
 def ask_question(request: QuestionRequest):
 
@@ -171,27 +223,45 @@ def ask_question(request: QuestionRequest):
             detail="Document ID is too long."
         )
 
-    max_question_chars = get_int_env("MAX_QUESTION_CHARS", 2000)
+    max_question_chars = get_int_env(
+        "MAX_QUESTION_CHARS",
+        2000
+    )
+
     if len(question) > max_question_chars:
         raise HTTPException(
             status_code=413,
-            detail=f"Question exceeds maximum of {max_question_chars} characters."
+            detail=(
+                f"Question exceeds maximum of "
+                f"{max_question_chars} characters."
+            )
         )
 
-    max_history_messages = get_int_env("MAX_HISTORY_MESSAGES", 30)
-    max_history_chars = get_int_env("MAX_HISTORY_MESSAGE_CHARS", 4000)
+    # Limit conversation history
+    max_history_messages = get_int_env(
+        "MAX_HISTORY_MESSAGES",
+        30
+    )
+
+    max_history_chars = get_int_env(
+        "MAX_HISTORY_MESSAGE_CHARS",
+        4000
+    )
+
     trimmed_history = [
         {
             "role": message.role,
             "content": message.content[:max_history_chars],
         }
-        for message in request.conversation_history[-max_history_messages:]
+        for message in request.conversation_history[
+            -max_history_messages:
+        ]
         if message.content.strip()
     ]
 
     try:
 
-        # Retrieve relevant chunks from the selected lecture
+        # Retrieve relevant lecture chunks
         retrieved_chunks = search_documents(
             question,
             document_id,
@@ -201,12 +271,15 @@ def ask_question(request: QuestionRequest):
         if not retrieved_chunks:
             raise HTTPException(
                 status_code=404,
-                detail="No study material found for this document."
+                detail="No relevant study material found for this document."
             )
 
         # Debug retrieved lecture context
         if hasattr(sys.stdout, "reconfigure"):
-            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+            sys.stdout.reconfigure(
+                encoding="utf-8",
+                errors="replace"
+            )
 
         print("\n========== RETRIEVED LECTURE CONTEXT ==========")
 
@@ -215,7 +288,6 @@ def ask_question(request: QuestionRequest):
 
         print("\n==============================================")
 
-        # Combine retrieved chunks
         relevant_context = "\n\n".join(retrieved_chunks)
 
         # Response mode instructions
@@ -254,7 +326,7 @@ EVERY ANSWER MUST HAVE EXACTLY TWO MAIN SECTIONS.
 SECTION 1: According to the Lecture
 
 - Answer using ONLY the supplied relevant study context.
-- Explain the concepts and terminology found in the lecture.
+- Explain concepts and terminology found in the lecture.
 - Preserve important lecture-specific points and formulas.
 - Do not introduce outside knowledge in this section.
 - If the lecture context does not contain the answer, clearly say:
@@ -289,15 +361,16 @@ SELECTED RESPONSE MODE: {request.response_mode}
         # Generate answer using Groq
         response = client.chat.completions.create(
             model="openai/gpt-oss-120b",
-            max_tokens=get_int_env("GROQ_MAX_TOKENS", 1200),
+            max_tokens=get_int_env(
+                "GROQ_MAX_TOKENS",
+                1200
+            ),
             messages=[
                 {
                     "role": "system",
                     "content": system_prompt
                 },
-
                 *trimmed_history,
-
                 {
                     "role": "user",
                     "content": (
@@ -320,8 +393,8 @@ SELECTED RESPONSE MODE: {request.response_mode}
     except HTTPException:
         raise
 
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=500,
-            detail="AI response generation failed: " + str(e)
+            detail="AI response generation failed."
         )
