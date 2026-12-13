@@ -1,5 +1,5 @@
 
-// Replace with your deployed Render URL (e.g. "https://studysidekick-backend.onrender.com")
+// Replace with your deployed Render URL
 const DEFAULT_BACKEND_URL = "https://smartsearch-m6el.onrender.com";
 
 // Clean up any stale instance if the script is re-injected
@@ -64,7 +64,7 @@ chatBox.innerHTML = `
   </div>
 
   <div class="ss-context-area">
-    <button id="ss-capture">Capture ChatGPT Context</button>
+    <button id="ss-capture">📥 Capture</button>
   </div>
 `;
 
@@ -150,9 +150,11 @@ function setSettingsOpen(isOpen) {
     clearTimeout(settingsStatusTimer);
     settingsStatusTimer = null;
   }
+
   settingsPanel.classList.toggle("ss-open", isOpen);
   settingsPanel.hidden = !isOpen;
   settingsToggleButton.setAttribute("aria-expanded", String(isOpen));
+
   if (isOpen) {
     syncSettingsInputs();
     settingsStatus.textContent = "";
@@ -177,9 +179,11 @@ saveSettingsButton.addEventListener("click", () => {
   syncSettingsInputs();
 
   settingsStatus.textContent = "Saved!";
+
   if (settingsStatusTimer) {
     clearTimeout(settingsStatusTimer);
   }
+
   settingsStatusTimer = setTimeout(() => {
     settingsStatus.textContent = "";
     setSettingsOpen(false);
@@ -189,6 +193,7 @@ saveSettingsButton.addEventListener("click", () => {
 async function postBackend(path, payload) {
   const headers = { "Content-Type": "application/json" };
   const apiKey = getApiKey();
+
   if (apiKey) {
     headers["X-API-Key"] = apiKey;
   }
@@ -201,13 +206,15 @@ async function postBackend(path, payload) {
 
   if (!response.ok) {
     let detail = `Backend error: ${response.status}`;
+
     try {
       const errorData = await response.json();
+
       if (errorData?.detail) {
         detail = errorData.detail;
       }
     } catch {
-      // Response was not JSON (e.g. gateway/cold-start error)
+      // Response was not JSON
     }
 
     if (response.status === 401) {
@@ -227,14 +234,21 @@ async function postBackend(path, payload) {
 function loadSavedPosition(key) {
   try {
     const raw = localStorage.getItem(key);
+
     if (!raw) return null;
+
     const parsed = JSON.parse(raw);
-    if (typeof parsed?.left === "number" && typeof parsed?.top === "number") {
+
+    if (
+      typeof parsed?.left === "number" &&
+      typeof parsed?.top === "number"
+    ) {
       return parsed;
     }
   } catch (err) {
     console.warn("Could not read saved position:", err);
   }
+
   return null;
 }
 
@@ -251,6 +265,7 @@ function clampPosition(element, left, top) {
     VIEWPORT_MARGIN,
     window.innerWidth - element.offsetWidth - VIEWPORT_MARGIN
   );
+
   const maxTop = Math.max(
     VIEWPORT_MARGIN,
     window.innerHeight - element.offsetHeight - VIEWPORT_MARGIN
@@ -264,10 +279,12 @@ function clampPosition(element, left, top) {
 
 function applyPosition(element, left, top) {
   const clamped = clampPosition(element, left, top);
+
   element.style.right = "auto";
   element.style.bottom = "auto";
   element.style.left = `${clamped.left}px`;
   element.style.top = `${clamped.top}px`;
+
   return clamped;
 }
 
@@ -275,6 +292,7 @@ function positionChatBox() {
   if (!chatBox.classList.contains("ss-visible")) return;
 
   const saved = loadSavedPosition(CHAT_POS_KEY);
+
   if (saved) {
     applyPosition(chatBox, saved.left, saved.top);
     return;
@@ -286,6 +304,7 @@ function positionChatBox() {
 
   const preferredLeft = btnRect.right - chatWidth;
   const spaceAbove = btnRect.top - VIEWPORT_MARGIN * 2;
+
   const preferredTop =
     spaceAbove >= chatHeight
       ? btnRect.top - chatHeight - 10
@@ -307,6 +326,7 @@ function makeDraggable({ element, handle, storageKey, isButton }) {
     if (!isButton && event.target.closest("button")) return;
 
     const rect = element.getBoundingClientRect();
+
     dragging = true;
     hasMoved = false;
     startX = event.clientX;
@@ -334,15 +354,18 @@ function makeDraggable({ element, handle, storageKey, isButton }) {
 
   function finishDrag() {
     if (!dragging) return;
+
     dragging = false;
     handle.classList.remove("ss-dragging");
 
     if (hasMoved) {
       const rect = element.getBoundingClientRect();
+
       savePosition(storageKey, rect.left, rect.top);
 
       if (isButton) {
         suppressButtonClick = true;
+
         setTimeout(() => {
           suppressButtonClick = false;
         }, 0);
@@ -354,8 +377,11 @@ function makeDraggable({ element, handle, storageKey, isButton }) {
   window.addEventListener("pointercancel", finishDrag);
 }
 
+
 // Restore saved button position and enable dragging
+
 const savedButtonPos = loadSavedPosition(BUTTON_POS_KEY);
+
 if (savedButtonPos) {
   applyPosition(button, savedButtonPos.left, savedButtonPos.top);
 }
@@ -376,9 +402,11 @@ makeDraggable({
 
 window.addEventListener("resize", () => {
   const btnPos = loadSavedPosition(BUTTON_POS_KEY);
+
   if (btnPos) {
     applyPosition(button, btnPos.left, btnPos.top);
   }
+
   positionChatBox();
 });
 
@@ -426,10 +454,9 @@ expandButton.addEventListener("click", () => {
 });
 
 
-// Capture ChatGPT context and store in ChromaDB
+// Capture ChatGPT context
 
 async function captureChatGPTContext() {
-
   const isChatGPT =
     location.hostname === "chatgpt.com" ||
     location.hostname === "chat.openai.com";
@@ -443,14 +470,17 @@ async function captureChatGPTContext() {
   captureButton.classList.remove("captured");
 
   try {
-
     const messageNodes = document.querySelectorAll(
       '[data-message-author-role], [data-testid^="conversation-turn"]'
     );
+
     const fallbackNodes = document.querySelectorAll(
       "main p, main li, main pre, main h1, main h2, main h3"
     );
-    const elements = messageNodes.length > 0 ? messageNodes : fallbackNodes;
+
+    const elements = messageNodes.length > 0
+      ? messageNodes
+      : fallbackNodes;
 
     const conversation = [...elements]
       .map(element => element.innerText.trim())
@@ -474,20 +504,18 @@ async function captureChatGPTContext() {
     conversationHistory = [];
 
     captureButton.classList.add("captured");
-    captureButton.textContent = "✓ Context Captured";
+    captureButton.textContent = "✓ Captured";
 
   } catch (error) {
-
     console.error("StudySidekick ingestion error:", error);
+
     addAIMessage("Could not capture context: " + error.message);
 
     captureButton.classList.remove("captured");
-    captureButton.textContent = "Capture ChatGPT Context";
+    captureButton.textContent = "📥 Capture";
 
   } finally {
-
     captureButton.disabled = false;
-
   }
 }
 
@@ -497,7 +525,6 @@ captureButton.addEventListener("click", captureChatGPTContext);
 // Add user message on the right
 
 function addUserMessage(question) {
-
   const userMessage = document.createElement("div");
 
   userMessage.className = "ss-user-message";
@@ -510,11 +537,9 @@ function addUserMessage(question) {
 // Add AI message on the left
 
 function addAIMessage(answer) {
-
   const aiMessage = document.createElement("div");
 
   aiMessage.className = "ss-ai-message";
-
   aiMessage.textContent = answer;
 
   messages.appendChild(aiMessage);
@@ -526,13 +551,12 @@ function addAIMessage(answer) {
 // Send question to backend
 
 async function sendMessage() {
-
   const question = questionInput.value.trim();
 
   if (!question) return;
 
   if (!documentId) {
-    addAIMessage('Please click "Capture ChatGPT Context" first.');
+    addAIMessage("Capture the lecture first.");
     return;
   }
 
@@ -546,7 +570,6 @@ async function sendMessage() {
   messages.scrollTop = messages.scrollHeight;
 
   try {
-
     const data = await postBackend("/ask", {
       question: question,
       document_id: documentId,
@@ -578,17 +601,14 @@ async function sendMessage() {
     }
 
   } catch (error) {
-
     console.error("StudySidekick error:", error);
 
     loading.textContent =
       "Sorry, something went wrong: " + error.message;
 
   } finally {
-
     sendButton.disabled = false;
     messages.scrollTop = messages.scrollHeight;
-
   }
 }
 
@@ -601,9 +621,7 @@ sendButton.addEventListener("click", sendMessage);
 // Enter key
 
 questionInput.addEventListener("keydown", (event) => {
-
   if (event.key === "Enter") {
     sendMessage();
   }
-
 });

@@ -305,3 +305,48 @@
   font-size: 11px;
   color: #16a34a;
 }
+
+#ss-capture {
+  font-size: 11px;
+  padding: 5px 9px;
+  min-height: 28px;
+  width: auto;
+}
+/* Compact response mode selector */
+.ss-mode-area {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px 8px;
+  margin: 0;
+}
+
+#ss-response-mode {
+  width: 95px;
+  height: 25px;
+  padding: 2px 5px;
+  font-size: 11px;
+  border-radius: 5px;
+  border: 1px solid #b4d0ed;
+  cursor: pointer;
+  background: white;
+}
+
+/* Reduce space around input */
+.ss-input-area {
+  margin-top: 2px;
+}
+/* Compact question input box */
+#ss-question {
+  height: 32px;
+  min-height: 32px;
+  padding: 5px 9px;
+  font-size: 13px;
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+
+/* Reduce the surrounding input area */
+.ss-input-area {
+  padding: 4px 8px;
+  gap: 5px;
+}
