@@ -1,6 +1,6 @@
 
 // Replace with your deployed Render URL (e.g. "https://studysidekick-backend.onrender.com")
-const DEFAULT_BACKEND_URL = "http://127.0.0.1:8000";
+const DEFAULT_BACKEND_URL = "https://smartsearch-m6el.onrender.com";
 
 // Clean up any stale instance if the script is re-injected
 document.getElementById("studysidekick-button")?.remove();
