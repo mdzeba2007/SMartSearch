@@ -261,18 +261,19 @@ def ask_question(request: QuestionRequest):
 
     try:
 
-        # Retrieve relevant lecture chunks
-        retrieved_chunks = search_documents(
-            question,
-            document_id,
-            n_results=5
-        )
+    # Retrieve relevant lecture chunks
+retrieved_chunks = search_documents(
+    question,
+    document_id,
+    n_results=5
+)
 
-        if not retrieved_chunks:
-            raise HTTPException(
-                status_code=404,
-                detail="No relevant study material found for this document."
-            )
+# Use an empty context if no relevant lecture material is found
+relevant_context = (
+    "\n\n".join(retrieved_chunks)
+    if retrieved_chunks
+    else "No relevant lecture material was found for this question."
+)
 
         # Debug retrieved lecture context
         if hasattr(sys.stdout, "reconfigure"):
@@ -329,18 +330,18 @@ SECTION 1: According to the Lecture
 - Explain concepts and terminology found in the lecture.
 - Preserve important lecture-specific points and formulas.
 - Do not introduce outside knowledge in this section.
-- If the lecture context does not contain the answer, clearly say:
-  "This topic is not covered in the provided lecture context."
+- If no relevant lecture material is supplied, clearly say:
+  "This topic is not covered in the provided lecture/PDF."
 - Never invent or falsely attribute information to the lecture.
 
 SECTION 2: Additional Explanation
 
-- Explain the same concept in simple, beginner-friendly language.
-- Add relevant general knowledge beyond the lecture or PDF.
-- Include general examples, real-world applications and analogies.
-- Add useful technical details and extra context wherever relevant.
-- Make it clear that this information goes beyond the lecture.
-- If something is uncertain, do not present it as a fact.
+- Always answer the student's actual question.
+- Use the LLM's general knowledge, even if the topic is absent from the PDF.
+- Explain concepts in simple, beginner-friendly language.
+- Include examples, applications and analogies wherever useful.
+- Clearly distinguish general knowledge from lecture content.
+- Never leave this section empty just because lecture material is unavailable.
 
 IMPORTANT RULES:
 
@@ -374,10 +375,10 @@ SELECTED RESPONSE MODE: {request.response_mode}
                 {
                     "role": "user",
                     "content": (
-                        "Relevant study context:\n"
-                        + relevant_context
-                        + "\n\nQuestion:\n"
-                        + question
+                       "Relevant study context:\n"
++ relevant_context
++ "\n\nQuestion:\n"
++ question
                     )
                 }
             ]
