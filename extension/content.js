@@ -555,10 +555,7 @@ async function sendMessage() {
 
   if (!question) return;
 
-  if (!documentId) {
-    addAIMessage("Capture the lecture first.");
-    return;
-  }
+  
 
   addUserMessage(question);
 
@@ -572,7 +569,7 @@ async function sendMessage() {
   try {
     const data = await postBackend("/ask", {
       question: question,
-      document_id: documentId,
+      document_id: documentId || "",
       response_mode: responseModeSelect.value,
       conversation_history: conversationHistory
     });

@@ -1,4 +1,3 @@
-
 import os
 import sys
 from typing import Literal
@@ -9,7 +8,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from groq import Groq
 
-# Load environment variables
 load_dotenv(
     os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
@@ -31,7 +29,6 @@ from semantic_search import (
 )
 
 
-# Groq configuration
 api_key = os.getenv("GROQ_API_KEY")
 
 if not api_key:
@@ -42,18 +39,15 @@ if not api_key:
 client = Groq(api_key=api_key)
 
 
-# Storage configuration
 MAX_STORED_DOCUMENTS = get_int_env(
     "MAX_STORED_DOCUMENTS",
     20
 )
 
 
-# Initialize FastAPI
 app = FastAPI(title="StudySidekick AI")
 
 
-# Configure CORS
 extra_origins = [
     origin.strip()
     for origin in os.getenv("ALLOWED_ORIGINS", "").split(",")
@@ -72,22 +66,19 @@ app.add_middleware(
 )
 
 
-# Health check
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
 
 
-# Conversation history model
 class ChatMessage(BaseModel):
     role: Literal["user", "assistant"]
     content: str
 
 
-# Question request model
 class QuestionRequest(BaseModel):
     question: str
-    document_id: str
+    document_id: str = ""
 
     response_mode: Literal[
         "brief",
@@ -100,13 +91,11 @@ class QuestionRequest(BaseModel):
     )
 
 
-# Ingest request model
 class IngestRequest(BaseModel):
     document_id: str
     context: str
 
 
-# Ingest endpoint
 @app.post(
     "/ingest",
     dependencies=[
@@ -151,7 +140,6 @@ def ingest_context(request: IngestRequest):
             )
         )
 
-    # Check lecture storage capacity
     if (
         document_id not in lecture_store
         and len(lecture_store) >= MAX_STORED_DOCUMENTS
@@ -192,7 +180,6 @@ def ingest_context(request: IngestRequest):
         )
 
 
-# Ask endpoint
 @app.post(
     "/ask",
     dependencies=[
@@ -209,12 +196,6 @@ def ask_question(request: QuestionRequest):
         raise HTTPException(
             status_code=400,
             detail="Question cannot be empty."
-        )
-
-    if not document_id:
-        raise HTTPException(
-            status_code=400,
-            detail="Document ID cannot be empty."
         )
 
     if len(document_id) > 128:
@@ -237,7 +218,6 @@ def ask_question(request: QuestionRequest):
             )
         )
 
-    # Limit conversation history
     max_history_messages = get_int_env(
         "MAX_HISTORY_MESSAGES",
         30
@@ -260,22 +240,31 @@ def ask_question(request: QuestionRequest):
     ]
 
     try:
+        retrieved_chunks = []
 
-    # Retrieve relevant lecture chunks
-retrieved_chunks = search_documents(
-    question,
-    document_id,
-    n_results=5
-)
+        if document_id:
+            retrieved_chunks = search_documents(
+                question,
+                document_id,
+                n_results=5
+            )
 
-# Use an empty context if no relevant lecture material is found
-relevant_context = (
-    "\n\n".join(retrieved_chunks)
-    if retrieved_chunks
-    else "No relevant lecture material was found for this question."
-)
+        if not document_id:
+            relevant_context = (
+                "NO_LECTURE_CAPTURED: "
+                "No lecture/PDF has been captured."
+            )
 
-        # Debug retrieved lecture context
+        elif not retrieved_chunks:
+            relevant_context = (
+                "NO_RELEVANT_LECTURE_CONTENT: "
+                "A lecture/PDF was captured, but no relevant "
+                "material about this question was found."
+            )
+
+        else:
+            relevant_context = "\n\n".join(retrieved_chunks)
+
         if hasattr(sys.stdout, "reconfigure"):
             sys.stdout.reconfigure(
                 encoding="utf-8",
@@ -289,9 +278,6 @@ relevant_context = (
 
         print("\n==============================================")
 
-        relevant_context = "\n\n".join(retrieved_chunks)
-
-        # Response mode instructions
         mode_instructions = {
             "brief": (
                 "Keep both sections concise. "
@@ -318,7 +304,6 @@ relevant_context = (
             )
         }
 
-        # System prompt
         system_prompt = f"""
 You are StudySidekick AI, an intelligent and helpful study assistant.
 
@@ -330,14 +315,17 @@ SECTION 1: According to the Lecture
 - Explain concepts and terminology found in the lecture.
 - Preserve important lecture-specific points and formulas.
 - Do not introduce outside knowledge in this section.
-- If no relevant lecture material is supplied, clearly say:
-  "This topic is not covered in the provided lecture/PDF."
+- If the supplied context starts with "NO_LECTURE_CAPTURED:",
+  clearly say: "No lecture/PDF has been captured."
+- If the supplied context starts with "NO_RELEVANT_LECTURE_CONTENT:",
+  clearly say: "This topic is not covered in the provided lecture/PDF."
+- If relevant lecture chunks are supplied, answer using only those chunks.
 - Never invent or falsely attribute information to the lecture.
 
 SECTION 2: Additional Explanation
 
 - Always answer the student's actual question.
-- Use the LLM's general knowledge, even if the topic is absent from the PDF.
+- Use your general knowledge, even if the topic is absent from the PDF.
 - Explain concepts in simple, beginner-friendly language.
 - Include examples, applications and analogies wherever useful.
 - Clearly distinguish general knowledge from lecture content.
@@ -359,7 +347,6 @@ SELECTED RESPONSE MODE: {request.response_mode}
 {mode_instructions[request.response_mode]}
 """
 
-        # Generate answer using Groq
         response = client.chat.completions.create(
             model="openai/gpt-oss-120b",
             max_tokens=get_int_env(
@@ -375,10 +362,9 @@ SELECTED RESPONSE MODE: {request.response_mode}
                 {
                     "role": "user",
                     "content": (
-                       "Relevant study context:\n"
-+ relevant_context
-+ "\n\nQuestion:\n"
-+ question
+                        f"Relevant study context:\n"
+                        f"{relevant_context}\n\n"
+                        f"Question:\n{question}"
                     )
                 }
             ]
